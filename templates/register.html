@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Регистрация — Пекарня Хлебико</title>
+    <!-- Общий стиль сайта (шрифты) -->
+    <link rel="stylesheet" href="/static/css/style.css">
+    <!-- Отдельный стиль только для страниц авторизации -->
+    <link rel="stylesheet" href="/static/css/auth.css">
+</head>
+<body class="auth-page">
+    <div class="auth-container">
+        <div class="form-card">
+            <a href="/" class="auth-home">← На главную</a>
+
+            <h1>Регистрация</h1>
+
+            <!-- Блок ошибки -->
+            {% if error %}
+                <p class="auth-error">⚠️ {{ error }}</p>
+            {% endif %}
+
+            <form method="POST" action="/register">
+                <div class="form-group">
+                    <label for="username">Логин</label>
+                    <input type="text" id="username" name="username"
+                        value="{{ username or '' }}"
+                        placeholder="Введите логин" required minlength="2">
+                </div>
+
+                <div class="form-group">
+                    <label for="phone">Телефон</label>
+                    <input type="tel" id="phone" name="phone"
+                        placeholder="+7 (999) 123-45-67" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Пароль</label>
+                    <input type="password" id="password" name="password"
+                        placeholder="Введите пароль" required minlength="6">
+                </div>
+
+                <button type="submit">Зарегистрироваться</button>
+            </form>
+
+            <p class="login-link">
+                Уже есть аккаунт? <a href="/login">Войти</a>
+            </p>
+        </div>
+    </div>
+</body>
+</html>

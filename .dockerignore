@@ -1,0 +1,36 @@
+# Виртуальное окружение
+venv/
+.venv/
+env/
+
+# Кэш Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+*.so
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Git
+.git/
+.gitignore
+
+# Alembic миграции (они создадутся внутри контейнера)
+alembic/versions/*.pyc
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Логи
+*.log
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore

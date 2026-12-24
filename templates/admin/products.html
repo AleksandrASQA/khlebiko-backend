@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Товары — Админка</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <img src="/static/img/01-Logo.svg" alt="Пекарня Хлебико" class="logo">
+            <h2>Админ-панель: Товары</h2>
+        </div>
+    </header>
+
+    <section class="order-section">
+        <div class="container">
+            <h2>Все товары ({{ products|length }})</h2>
+            
+            {% if products %}
+            <div class="admin-table-wrapper">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Название</th>
+                            <th>Цена</th>
+                            <th>В наличии</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for product in products %}
+                        <tr>
+                            <td>{{ product.id }}</td>
+                            <td>{{ product.name }}</td>
+                            <td>{{ product.price }} ₽</td>
+                            <td>{{ "✅" if product.is_available else "❌" }}</td>
+                            <td class="action-cell">
+                                <a href="/admin/products/{{ product.id }}/edit" class="edit-btn">✏️ Изменить</a>
+                                <form method="POST"
+                                      action="/admin/products/{{ product.id }}/delete"
+                                      onsubmit="return confirm('Удалить товар «{{ product.name }}»? Это действие нельзя отменить.');">
+                                    <button type="submit" class="delete-btn">🗑 Удалить</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p style="text-align: center; color: #666;">Товаров пока нет</p>
+            {% endif %}
+
+            <div class="admin-links">
+                <a href="/admin/add-product" class="back-link">➕ Добавить товар</a>
+                <a href="/admin/orders" class="back-link">📋 Список заказов</a>
+                <a href="/menu" class="back-link">🏠 В меню</a>
+            </div>
+        </div>
+    </section>
+</body>
+</html>

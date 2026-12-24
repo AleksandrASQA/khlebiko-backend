@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Магазин выпечки</title>
+    <link rel="stylesheet" href="/static/css/reset.css">
+    <link rel="stylesheet" href="/static/css/normalize.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+
+<body>
+    <header>
+        <!-- Логотип как ссылка на главную (как на других страницах) -->
+        <a href="/">
+            <img src="/static/img/01-Logo.svg" alt="Пекарня Хлебико" class="logo">
+        </a>
+        
+        <!-- Кнопки авторизации (правый верхний угол) -->
+        <div class="auth-buttons">
+            {% if username %}
+                <a href="/my-orders" class="auth-btn">Мои заказы</a>
+
+                {% if is_admin %}
+                    <a href="/admin/products" class="auth-btn">Админка</a>
+                {% endif %}
+
+                <a href="/admin/logout" class="auth-btn auth-btn-logout">Выйти ({{ username }})</a>
+            {% else %}
+                <a href="/login" class="auth-btn">Войти</a>
+                <a href="/register" class="auth-btn">Регистрация</a>
+            {% endif %}
+        </div>
+    </header>
+    <!-- Основная навигация (по центру) -->
+    <nav>
+        <ul>
+            <li><a href="/about">О НАС</a></li>
+            <li><a href="/news">НОВОСТИ</a></li>
+            <li><a href="/menu">МЕНЮ</a></li>
+            <li><a href="/contacts">КОНТАКТЫ</a></li>
+        </ul>
+    </nav>
+    <main>
+        <section class="section-about">
+            <div class="section-about__block">
+                <h2 class="section-about__title">❄ Специальный заказ ❄</h2>
+                <p class="section-about__text">Нежный праздничный торт,
+                    украшенный ароматными имбирными пряниками ручной работы.
+                    Воздушные коржи, нежный сливочный крем и насыщенный
+                    шоколадный декор создают гармоничное сочетание вкусов.
+                    Пряники в форме ёлочек, снежинок и новогодних фигурок
+                    придают торту особое очарование и превращают его в
+                    настоящее украшение праздничного стола. Подарите себе и
+                    близким кусочек новогоднего волшебства! 🎄✨
+                </p>
+                <a href="/menu" class="section-about__btn">Сделать заказ →</a>
+            </div>
+        </section>
+        <section class="section-description">
+            <div class="section-description__icon-box">
+                <img src="/static/icons/01-icon.svg" alt="">
+                <img src="/static/icons/02-icon.svg" alt="">
+                <img src="/static/icons/03-icon.svg" alt="">
+            </div>
+            <div class="section-description__text-box">
+                <h2 class="section-description__title">
+                    Выпечка - <span class="red">это</span> вкусно
+                </h2>
+                <p class="section-description__text">
+                    Каждое утро в нашей пекарне пахнет свежим хлебом и корицей. Мы замешиваем тесто вручную, используем
+                    только натуральные ингредиенты — муку высшего сорта, фермерские яйца и настоящее сливочное масло — и
+                    печём так, как пекли бы для своей семьи. Для нас выпечка — это не просто еда, а маленький ритуал
+                    заботы: хрустящая корочка багета, нежная сердцевина булочки, тающий во рту круассан. Заходите за
+                    настроением и за тем самым вкусом, который помнится с детства.
+                </p>
+            </div>
+        </section>
+
+        <section class="section-map">
+            <h3 class="section-map__title">Как нас найти</h3>
+            <iframe
+                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d35919.45206816387!2d37.717967848632824!3d55.759097100000005!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x414acbe84e44279d%3A0x4ee147f85079f326!2z0J_QtdC60LDRgNC90Y8g0KXQu9C10LHQuNC60L4!5e0!3m2!1sru!2sru!4v1758727556199!5m2!1sru!2sru"
+                width="900" height="400" style="border:0;" allowfullscreen="" loading="lazy"
+                referrerpolicy="no-referrer-when-downgrade"></iframe>
+        </section>
+    </main>
+    <footer>
+        <hr>
+        <nav>
+            <ul>
+                <li><a href="/about">О НАС</a></li>
+                <li><a href="/news">НОВОСТИ</a></li>
+                <li><a href="/menu">МЕНЮ</a></li>
+                <li><a href="/contacts">КОНТАКТЫ</a></li>
+            </ul>
+        </nav>
+    </footer>
+</body>
+
+</html>

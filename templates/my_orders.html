@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Мои заказы — Пекарня Хлебико</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <img src="/static/img/01-Logo.svg" alt="Пекарня Хлебико" class="logo">
+            <h2>Мои заказы</h2>
+        </div>
+    </header>
+
+    <section class="order-section">
+        <div class="container">
+            {% if orders %}
+            <div class="admin-table-wrapper">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>№ заказа</th>
+                            <th>Дата</th>
+                            <th>Товары</th>
+                            <th>Сумма</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for order in orders %}
+                        <tr>
+                            <td>#{{ order.id }}</td>
+                            <td>{{ order.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                            <td>
+                                {% for item in order.items %}
+                                    {{ item.product.name }} × {{ item.quantity }}{% if not loop.last %}, {% endif %}
+                                {% endfor %}
+                            </td>
+                            <td>{{ order.total_price }} ₽</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p style="text-align: center; color: #666;">У вас пока нет заказов</p>
+            {% endif %}
+
+            <div class="admin-links">
+                <a href="/menu" class="back-link">🥐 В меню</a>
+                <a href="/" class="back-link">🏠 На главную</a>
+            </div>
+        </div>
+    </section>
+</body>
+</html>

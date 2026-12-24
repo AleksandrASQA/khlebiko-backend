@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход — Пекарня Хлебико</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/auth.css">
+</head>
+<body class="auth-page">
+    <div class="auth-container">
+        <div class="form-card">
+            <a href="/" class="auth-home">← На главную</a>
+
+            <h1>Вход</h1>
+
+            <!-- Сообщение об успешной регистрации -->
+            {% if registered %}
+                <p class="auth-success">✅ Регистрация успешна! Теперь войдите.</p>
+            {% endif %}
+
+            <!-- Сообщение об ошибке входа -->
+            {% if error %}
+                <p class="auth-error">⚠️ {{ error }}</p>
+            {% endif %}
+
+            <form method="POST" action="/login">
+                <div class="form-group">
+                    <label for="username">Логин</label>
+                    <input type="text" id="username" name="username"
+                        value="{{ username or '' }}"
+                        placeholder="Введите логин" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Пароль</label>
+                    <input type="password" id="password" name="password"
+                        placeholder="Введите пароль" required>
+                </div>
+
+                <button type="submit">Войти</button>
+            </form>
+
+            <p class="login-link">
+                Нет аккаунта? <a href="/register">Зарегистрироваться</a>
+            </p>
+        </div>
+    </div>
+</body>
+</html>

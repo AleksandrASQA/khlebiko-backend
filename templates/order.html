@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Оформление заказа — Пекарня Хлебико</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <header class="header">
+        <div class="container">
+            <img src="/static/img/01-Logo.svg" alt="Пекарня Хлебико" class="logo">
+        </div>
+    </header>
+
+    <section class="order-section">
+        <div class="container">
+            <h2>Оформление заказа</h2>
+            
+            <div class="order-form-wrapper">
+                <div class="order-product">
+                    <img src="{{ product.image_url }}" alt="{{ product.name }}" class="order-product-image">
+                    <h3>{{ product.name }}</h3>
+                    <p class="order-price">{{ product.price }} ₽ за штуку</p>
+                </div>
+
+                <!-- Информация о пользователе (только для отображения) -->
+                <div class="user-info">
+                    <p>👤 <strong>{{ username }}</strong></p>
+                    {% if user and user.phone %}
+                        <p>📞 <strong>{{ user.phone }}</strong> — на этот номер мы позвоним для подтверждения</p>
+                    {% else %}
+                        <p style="color: #e74c3c;">⚠️ Телефон не указан. <a href="/register">Дополните профиль</a>.</p>
+                    {% endif %}
+                </div>
+
+                <form method="POST" action="/order/{{ product.id }}" class="order-form">
+                    <label for="address">Адрес доставки</label>
+                    <input type="text" id="address" name="address" placeholder="Улица, дом, квартира">
+
+                    <label for="quantity">Количество</label>
+                    <input type="number" id="quantity" name="quantity" value="1" min="1" max="100">
+
+                    <button type="submit" class="submit-btn">Оформить заказ</button>
+                </form>
+            </div>
+
+            <a href="/menu" class="back-link">← Вернуться в меню</a>
+        </div>
+    </section>
+</body>
+</html>

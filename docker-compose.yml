@@ -1,0 +1,60 @@
+services:
+  # ========================================
+  # PostgreSQL — база данных
+  # ========================================
+  db:
+    image: postgres:16-alpine
+    container_name: bakery_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bakery_user
+      POSTGRES_PASSWORD: bakery_password
+      POSTGRES_DB: bakery_db
+    ports:
+      - "5433:5432"  # внешний:внутренний
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bakery_user -d bakery_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ========================================
+  # FastAPI приложение
+  # ========================================
+  app:
+    build: .
+    container_name: bakery_app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      # Настройки подключения к БД (внутри Docker используем имя сервиса 'db')
+      DATABASE_URL: postgresql://bakery_user:bakery_password@db:5432/bakery_db
+    depends_on:
+      db:
+        condition: service_healthy  # ждём, пока БД будет готова
+    volumes:
+      - ./static:/app/static  # чтобы не пересобирать образ при смене картинок
+
+  # ========================================
+  # pgAdmin — веб-интерфейс для БД (опционально)
+  # ========================================
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: bakery_pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@khlebiko.ru
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - db
+
+volumes:
+  pgdata:
+  pgadmin_data: 
