@@ -8,7 +8,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: bakery_user
-      POSTGRES_PASSWORD: bakery_password
+      POSTGRES_PASSWORD: secret123
       POSTGRES_DB: bakery_db
     ports:
       - "5433:5432"  # внешний:внутренний

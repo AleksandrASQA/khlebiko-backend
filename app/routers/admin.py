@@ -1,34 +1,57 @@
-from fastapi import APIRouter, Depends, HTTPException, Form, Request, Cookie
+"""
+Роуты админ-панели для управления товарами и заказами.
+
+Только для пользователей с is_admin=True.
+Все функции async def с async/await.
+"""
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Request,
+    Form,
+)
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
-from sqlalchemy.orm import Session
-from jose import jwt, JWTError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.schemas import OrderSchema
 from app.database import get_db
-from app.models import Product, Order, OrderItem, User
-from app.security import SECRET_KEY, ALGORITHM
+from app.models import User, Product, Order, OrderItem
+from app.security import (
+    get_token_from_cookie,
+    SECRET_KEY,
+    ALGORITHM,
+)
+from app.templates import templates
+from jose import jwt, JWTError
 
-router = APIRouter(prefix="/admin", tags=["admin"])
-templates = Jinja2Templates(directory="templates")
-
-
-def get_token_from_cookie(access_token: str = Cookie(None)):
-    """Достаём токен из cookie"""
-    if not access_token:
-        return None
-    if access_token.startswith("Bearer "):
-        return access_token[7:]
-    return access_token
+router = APIRouter()
 
 
-def check_admin(token: str = Depends(get_token_from_cookie)):
+# Проверка прав администратора
+async def check_admin(
+    token: str = Depends(get_token_from_cookie),
+    db: AsyncSession = Depends(get_db),
+):
     """
+    Зависимость для проверки прав администратора.
+
     Проверяет:
     1. Валидность JWT-токена
-    2. Что пользователь существует и имеет is_admin=True
-    Иначе — редирект.
+    2. Существование пользователя
+    3. Наличие роли is_admin=True
+
+    При неудаче - редирект на /login или /.
     """
     if not token:
         raise HTTPException(status_code=302, headers={"Location": "/login"})
+
+    # Отрезаем префикс "Bearer "
+    if token.startswith("Bearer "):
+        token = token[7:]
+
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         username = payload.get("sub")
@@ -37,186 +60,270 @@ def check_admin(token: str = Depends(get_token_from_cookie)):
     except JWTError:
         raise HTTPException(status_code=302, headers={"Location": "/login"})
 
-    # Проверка роли в БД
-    db = next(get_db())
-    user = db.query(User).filter(User.username == username).first()
+    # Ищем пользователя и проверяем роль
+    result = await db.execute(
+        select(User).where(User.username == username)
+    )
+    user = result.scalar_one_or_none()
+
     if not user or not user.is_admin:
         raise HTTPException(status_code=302, headers={"Location": "/"})
 
     return username
 
 
-@router.get("/add-product")
-async def add_product_page(request: Request, username: str = Depends(check_admin)):
-    """Страница добавления товара"""
-    return templates.TemplateResponse(
-        request=request, name="admin/add_product.html", context={"username": username}
-    )
-
-
-@router.post("/add-product")
-async def add_product(
-    name: str = Form(...),
-    description: str = Form(""),
-    price: float = Form(...),
-    image_url: str = Form(""),
-    db: Session = Depends(get_db),
-    _username: str = Depends(check_admin),
-):
-    """Создать новый товар"""
-    new_product = Product(
-        name=name,
-        description=description or None,
-        price=price,
-        image_url=image_url or None,
-        is_available=True,
-    )
-    db.add(new_product)
-    db.commit()
-    return RedirectResponse(url="/admin/products", status_code=303)
-
-
+# Список товаров
 @router.get("/products")
 async def products_list(
     request: Request,
     username: str = Depends(check_admin),
-    db: Session = Depends(get_db),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Список всех товаров"""
-    products = db.query(Product).order_by(Product.id).all()
+    """Страница списка товаров для администратора."""
+    result = await db.execute(
+        select(Product).order_by(Product.id)
+    )
+    products = result.scalars().all()
+
     return templates.TemplateResponse(
         request=request,
         name="admin/products.html",
-        context={"products": products, "username": username},
+        context={
+            "products": products,
+            "username": username,
+        },
     )
 
 
-@router.get("/orders")
-async def orders_list(
+# Страница добавления товара
+@router.get("/add-product")
+async def add_product_page(
     request: Request,
     username: str = Depends(check_admin),
-    db: Session = Depends(get_db),
 ):
-    """Список всех заказов"""
-    from sqlalchemy.orm import joinedload
-
-    orders = (
-        db.query(Order)
-        .options(joinedload(Order.items).joinedload(OrderItem.product))
-        .order_by(Order.created_at.desc())
-        .all()
-    )
-
+    """Страница формы добавления товара."""
     return templates.TemplateResponse(
         request=request,
-        name="admin/orders.html",
-        context={"orders": orders, "username": username},
+        name="admin/add_product.html",
+        context={"username": username},
     )
 
 
-@router.get("/logout")
-async def logout():
-    """Выйти из системы"""
-    response = RedirectResponse(url="/", status_code=303)
-    response.delete_cookie("access_token")
-    return response
+# Добавление товара
+@router.post("/add-product")
+async def add_product(
+    request: Request,
+    name: str = Form(...),
+    description: str = Form(""),
+    price: float = Form(...),
+    image_url: str = Form(""),
+    is_available: bool = Form(True),
+    username: str = Depends(check_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Создание нового товара.
+
+    Получает данные из формы, создаёт объект Product,
+    сохраняет в БД и редиректит на список товаров.
+    """
+    product = Product(
+        name=name,
+        description=description,
+        price=price,
+        image_url=image_url,
+        is_available=is_available,
+    )
+    db.add(product)
+    await db.commit()
+
+    return RedirectResponse(url="/admin/products", status_code=303)
 
 
+# Страница редактирования товара
 @router.get("/products/{product_id}/edit")
 async def edit_product_page(
     request: Request,
     product_id: int,
-    db: Session = Depends(get_db),
     username: str = Depends(check_admin),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Страница редактирования товара"""
-    product = db.query(Product).filter(Product.id == product_id).first()
+    """Страница формы редактирования товара."""
+    result = await db.execute(
+        select(Product).where(Product.id == product_id)
+    )
+    product = result.scalar_one_or_none()
+
     if not product:
         raise HTTPException(status_code=404, detail="Товар не найден")
+
     return templates.TemplateResponse(
         request=request,
         name="admin/edit_product.html",
-        context={"product": product, "username": username},
+        context={
+            "product": product,
+            "username": username,
+        },
     )
 
 
+# Обновление товара
 @router.post("/products/{product_id}")
 async def update_product(
+    request: Request,
     product_id: int,
     name: str = Form(...),
     description: str = Form(""),
     price: float = Form(...),
     image_url: str = Form(""),
-    is_available: str = Form(""),
-    db: Session = Depends(get_db),
-    _username: str = Depends(check_admin),
+    is_available: bool = Form(False),
+    username: str = Depends(check_admin),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Обновление товара из HTML-формы (POST)"""
-    product = db.query(Product).filter(Product.id == product_id).first()
+    """
+    Обновление существующего товара.
+
+    Находит товар по ID, обновляет поля,
+    сохраняет изменения и редиректит на список.
+    """
+    result = await db.execute(
+        select(Product).where(Product.id == product_id)
+    )
+    product = result.scalar_one_or_none()
+
     if not product:
         raise HTTPException(status_code=404, detail="Товар не найден")
 
+    # Обновляем поля
     product.name = name
     product.description = description
     product.price = price
     product.image_url = image_url
-    product.is_available = (is_available == "on")
+    product.is_available = is_available
 
-    db.commit()
+    await db.commit()
     return RedirectResponse(url="/admin/products", status_code=303)
 
 
+# Удаление товара
 @router.post("/products/{product_id}/delete")
 async def delete_product(
+    request: Request,
     product_id: int,
-    db: Session = Depends(get_db),
-    _username: str = Depends(check_admin),
+    username: str = Depends(check_admin),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Удаление товара из HTML-формы (POST)"""
-    product = db.query(Product).filter(Product.id == product_id).first()
-    if not product:
-        raise HTTPException(status_code=404, detail="Товар не найден")
+    """Удаление товара из базы данных."""
+    result = await db.execute(
+        select(Product).where(Product.id == product_id)
+    )
+    product = result.scalar_one_or_none()
 
-    db.query(OrderItem).filter(OrderItem.product_id == product_id).delete()
-    db.delete(product)
-    db.commit()
+    if product:
+        await db.delete(product)
+        await db.commit()
     return RedirectResponse(url="/admin/products", status_code=303)
 
 
-@router.post("/orders/{order_id}/delete")
-async def delete_order(
-    order_id: int,
-    db: Session = Depends(get_db),
-    _username: str = Depends(check_admin),
+# Список заказов
+@router.get("/orders")
+async def orders_list(
+    request: Request,
+    username: str = Depends(check_admin),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Удаление заказа из HTML-формы (POST)"""
-    order = db.query(Order).filter(Order.id == order_id).first()
-    if not order:
-        raise HTTPException(status_code=404, detail="Заказ не найден")
+    """
+    Страница списка всех заказов.
 
-    db.query(OrderItem).filter(OrderItem.order_id == order_id).delete()
-    db.delete(order)
-    db.commit()
-    return RedirectResponse(url="/admin/orders", status_code=303)
+    Использует selectinload для загрузки позиций и товаров,
+    чтобы показать состав заказа в таблице.
+    """
+    stmt = (
+        select(Order)
+        .options(
+            selectinload(Order.items)
+            .selectinload(OrderItem.product)
+        )
+        .order_by(Order.created_at.desc())
+    )
+    result = await db.execute(stmt)
+    orders = result.scalars().all()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="admin/orders.html",
+        context={
+            "orders": orders,
+            "username": username,
+        },
+    )
 
 
+# Список заказов (JSON-эндпоинт)
+@router.get("/api/orders", response_model=list[OrderSchema])
+async def orders_api(
+    username: str = Depends(check_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """REST API: список всех заказов в формате JSON."""
+    stmt = (
+        select(Order)
+        .options(
+            selectinload(Order.items).selectinload(OrderItem.product)
+        )
+        .order_by(Order.created_at.desc())
+    )
+    result = await db.execute(stmt)
+    orders = result.scalars().all()
+    return orders
+
+
+# Смена статуса заказа
 @router.post("/orders/{order_id}/status")
 async def update_order_status(
     order_id: int,
-    status: str = Form(...),  # "done" / "new" / "cancelled"
-    db: Session = Depends(get_db),
-    _username: str = Depends(check_admin),
+    status: str = Form(...),
+    username: str = Depends(check_admin),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Смена статуса заказа из HTML-формы (POST)"""
-    order = db.query(Order).filter(Order.id == order_id).first()
+    """
+    Изменение статуса заказа (new → done → cancelled).
+
+    Валидирует статус (только разрешённые значения),
+    обновляет поле status и редиректит на список заказов.
+    """
+    result = await db.execute(
+        select(Order).where(Order.id == order_id)
+    )
+    order = result.scalar_one_or_none()
+
     if not order:
         raise HTTPException(status_code=404, detail="Заказ не найден")
 
-    # Валидация: разрешаем только известные статусы
-    allowed = {"new", "done", "cancelled"}
-    if status not in allowed:
+    # Валидация статуса
+    allowed_statuses = {"new", "done", "cancelled"}
+    if status not in allowed_statuses:
         raise HTTPException(status_code=400, detail="Недопустимый статус")
 
     order.status = status
-    db.commit()
+    await db.commit()
+    return RedirectResponse(url="/admin/orders", status_code=303)
+
+
+# Удаление заказа
+@router.post("/orders/{order_id}/delete")
+async def delete_order(
+    order_id: int,
+    username: str = Depends(check_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Удаление заказа из базы данных."""
+    result = await db.execute(
+        select(Order).where(Order.id == order_id)
+    )
+    order = result.scalar_one_or_none()
+
+    if order:
+        await db.delete(order)
+        await db.commit()
     return RedirectResponse(url="/admin/orders", status_code=303)

@@ -1,38 +1,29 @@
+"""
+Конфигурация Alembic для асинхронной базы данных.
+
+В async-режиме нужно использовать run_sync() для выполнения
+миграций, так как Alembic по умолчанию синхронный.
+"""
 from logging.config import fileConfig
+from sqlalchemy import pool
+from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
-from dotenv import load_dotenv
-from app.database import Base
-import os
+import asyncio
 
-# Загружаем переменные из .env (локально) или из окружения контейнера (в Docker)
-load_dotenv()
+# Импортируем метаданные моделей
+from app.models import Base
 
-# Alembic Config object
+# Конфигурация Alembic
 config = context.config
-
-# ========================================
-# ВАЖНО: явно устанавливаем URL из переменных окружения
-# Это переопределяет значение из alembic.ini
-# ========================================
-DATABASE_URL = (
-    f"postgresql+psycopg2://{os.getenv('POSTGRES_USER', 'bakery_user')}"
-    f":{os.getenv('POSTGRES_PASSWORD', 'bakery_password')}"
-    f"@{os.getenv('POSTGRES_HOST', 'localhost')}"
-    f":{os.getenv('POSTGRES_PORT', '5433')}"
-    f"/{os.getenv('POSTGRES_DB', 'bakery_db')}"
-)
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
-
-# Настройка логирования
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Метаданные для autogenerate
 target_metadata = Base.metadata
 
 
+# Синхронная миграция (для offline-режима)
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode."""
+    """Запуск миграций в 'offline' режиме."""
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
         url=url,
@@ -40,26 +31,45 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
-
     with context.begin_transaction():
         context.run_migrations()
 
 
+# Функция для выполнения миграций
+def do_run_migrations(connection):
+    """Выполнение миграций через переданное соединение."""
+    context.configure(connection=connection, target_metadata=target_metadata)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+# Асинхронная миграция (для online-режима)
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode."""
-    from app.database import engine
+    """
+    Запуск миграций в 'online' режиме с async-движком.
 
-    connectable = engine
+    Используем run_sync() для выполнения синхронных операций
+    Alembic в асинхронном контексте.
+    """
+    # Создаём асинхронный движок из конфига
+    connectable = async_engine_from_config(
+        config.get_section(config.config_ini_section, {}),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
 
-    with connectable.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
+    # Асинхронная функция для выполнения миграций
+    async def run_async_migrations():
+        async with connectable.connect() as connection:
+            # run_sync() позволяет вызывать синхронный код
+            await connection.run_sync(do_run_migrations)
+        await connectable.dispose()
 
-        with context.begin_transaction():
-            context.run_migrations()
+    # Запускаем асинхронную функцию
+    asyncio.run(run_async_migrations())
 
 
+# Выбор режима миграции
 if context.is_offline_mode():
     run_migrations_offline()
 else:

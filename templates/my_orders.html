@@ -33,7 +33,7 @@
                             <td>{{ order.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
                             <td>
                                 {% for item in order.items %}
-                                    {{ item.product.name }} × {{ item.quantity }}{% if not loop.last %}, {% endif %}
+                                    {{ item.product.name if item.product else "Товар удалён" }} × {{ item.quantity }}{% if not loop.last %}, {% endif %}
                                 {% endfor %}
                             </td>
                             <td>{{ order.total_price }} ₽</td>

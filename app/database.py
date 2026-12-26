@@ -1,36 +1,51 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, DeclarativeBase
-from dotenv import load_dotenv
+"""
+Модуль настройки подключения к базе данных (asyncpg).
+"""
 import os
+from dotenv import load_dotenv
+from sqlalchemy.ext.asyncio import (
+    create_async_engine,
+    async_sessionmaker,
+    AsyncSession,
+)
+from sqlalchemy.orm import DeclarativeBase
 
-# Загружаем переменные из .env
-load_dotenv()
+# Загружаем .env ДО чтения переменных
+load_dotenv(override=True)
 
-# Формируем URL подключения (синхронный драйвер psycopg2)
+# URL подключения к базе данных
 DATABASE_URL = (
-    f"postgresql+psycopg2://{os.getenv('POSTGRES_USER', 'bakery_user')}"
-    f":{os.getenv('POSTGRES_PASSWORD', 'bakery_password')}"
+    f"postgresql+asyncpg://{os.getenv('POSTGRES_USER', 'bakery_user')}"
+    f":{os.getenv('POSTGRES_PASSWORD', 'secret123')}"
     f"@{os.getenv('POSTGRES_HOST', 'localhost')}"
     f":{os.getenv('POSTGRES_PORT', '5433')}"
     f"/{os.getenv('POSTGRES_DB', 'bakery_db')}"
 )
 
-# Создаём синхронный движок
-engine = create_engine(DATABASE_URL, echo=False, pool_pre_ping=True)
+# Создание асинхронного движка
+engine = create_async_engine(DATABASE_URL, echo=False, pool_pre_ping=True)
 
-# Фабрика сессий
-SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+# Фабрика асинхронных сессий
+async_session_maker = async_sessionmaker(
+    engine,
+    class_=AsyncSession,      # Используем асинхронную сессию
+    expire_on_commit=False    # Не инвалидировать объекты после commit
+)
 
 
-# Базовый класс для всех моделей
+# Базовый класс для моделей
 class Base(DeclarativeBase):
+    """
+    Все модели (User, Product, Order) наследуются от него.
+    """
     pass
 
 
-# Функция-зависимость для получения сессии БД (используется в роутах)
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+# Зависимость для получения сессии БД
+async def get_db():
+    """
+    Асинхронный генератор, который создаёт и закрывает сессию БД.
+    Используется через Depends(get_db) в роутах.
+    """
+    async with async_session_maker() as session:
+        yield session

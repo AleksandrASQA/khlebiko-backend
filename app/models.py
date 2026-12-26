@@ -1,26 +1,40 @@
 """
-Модели базы данных для приложения "Пекарня Хлебико".
+ORM-модели базы данных.
 
-Структура БД:
-    users          — администраторы (авторизация)
-    categories     — категории товаров (Выпечка, Торты, Пироги)
-    products       — товары (выпечка)
-    orders         — заказы клиентов
-    order_items    — позиции в заказе (связь orders ↔ products)
+lazy="selectin" означает: при загрузке родителя автоматически
+загружаются все связанные объекты одним IN-запросом.
 """
-
-from sqlalchemy import String, Text, Float, Integer, DateTime, ForeignKey, Boolean
-from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
-from .database import Base
+from sqlalchemy import (
+    Integer,
+    String,
+    Float,
+    Boolean,
+    DateTime,
+    Text,
+    ForeignKey,
+)
+from sqlalchemy.orm import (
+    Mapped,
+    mapped_column,
+    relationship,
+)
+from app.database import Base
+from typing import Optional
 
 
+# Модель пользователя
 class User(Base):
-    """Пользователь пекарни.
-
-    Роль:
-    - is_admin=True  → доступ к админ-панели
-    - is_admin=False → обычный клиент (заказы, "Мои заказы")
+    """
+    Пользователь системы (клиент или администратор).
+    Поля:
+    - id: уникальный идентификатор
+    - username: логин (уникальный)
+    - hashed_password: хэш пароля (bcrypt)
+    - phone: телефон (необязательный)
+    - is_active: активен ли пользователь
+    - is_admin: является ли администратором
+    - created_at: дата создания
     """
     __tablename__ = "users"
 
@@ -29,24 +43,28 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255))
     phone: Mapped[str] = mapped_column(String(20), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
-    # Связь: один пользователь может иметь много заказов
-    orders: Mapped[list["Order"]] = relationship(back_populates="user")
+    # Связь с заказами пользователя
+    orders: Mapped[list["Order"]] = relationship(
+        back_populates="user",
+        lazy="selectin"
+    )
 
 
+# Модель товара
 class Product(Base):
     """
     Товар пекарни (круассан, багет, торт и т.д.).
-
-    Основные поля:
+    Поля:
+    - id: уникальный идентификатор
     - name: название товара
-    - description: описание (необязательно)
+    - description: описание (необязательное)
     - price: цена в рублях
     - image_url: путь к картинке (/static/img/...)
     - is_available: флаг "в наличии" (скрыть из меню без удаления)
-    - category_id: ссылка на категорию (необязательно)
+    - created_at: дата создания
     """
     __tablename__ = "products"
 
@@ -56,70 +74,80 @@ class Product(Base):
     price: Mapped[float] = mapped_column(Float)
     image_url: Mapped[str] = mapped_column(String(255), nullable=True)
     is_available: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
-    # Связь с позициями заказов: один товар может быть во многих заказах
-    order_items: Mapped[list["OrderItem"]] = relationship(back_populates="product")
+    # Связь с позициями заказов
+    # Один товар может быть во многих заказах
+    order_items: Mapped[list["OrderItem"]] = relationship(
+        back_populates="product",
+        lazy="selectin"
+    )
 
-    def __repr__(self) -> str:
-        return f"<Product(id={self.id}, name='{self.name}', price={self.price})>"
 
-
+# Модель заказа
 class Order(Base):
     """
     Заказ клиента.
-
-    Содержит контактные данные клиента и общую сумму.
-    Конкретные товары хранятся в связанных OrderItem.
-
-    Связь с User опциональна (nullable=True):
-    - если заказ оформил гость — user_id = NULL
-    - если заказ оформил админ через админку — user_id заполнен
+    Поля:
+    - id: уникальный идентификатор
+    - user_id: ссылка на пользователя (nullable для гостей)
+    - customer_name: имя клиента
+    - customer_phone: телефон клиента
+    - address: адрес доставки
+    - total_price: общая сумма заказа
+    - status: статус заказа (new/done/cancelled)
+    - created_at: дата создания
     """
     __tablename__ = "orders"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=True)
     customer_name: Mapped[str] = mapped_column(String(100))
     customer_phone: Mapped[str] = mapped_column(String(20))
-    address: Mapped[str] = mapped_column(String(255), nullable=True)
-    total_price: Mapped[float] = mapped_column(Float, default=0.0)
+    address: Mapped[str] = mapped_column(Text, nullable=True)
+    total_price: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(20), default="new")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
-    # Опциональная связь с пользователем (кто оформил заказ)
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=True
-    )
+    # Связь с пользователем
     user: Mapped["User"] = relationship(back_populates="orders")
 
-    # Связь с позициями заказа: один заказ → много позиций
-    items: Mapped[list["OrderItem"]] = relationship(back_populates="order")
+    # Связь с позициями заказа
+    items: Mapped[list["OrderItem"]] = relationship(
+        back_populates="order",
+        lazy="selectin",
+        cascade="all, delete-orphan",
+    )
 
-    def __repr__(self) -> str:
-        return f"<Order(id={self.id}, customer='{self.customer_name}', total={self.total_price})>"
 
-
+# Модель позиции заказа
 class OrderItem(Base):
     """
-    Позиция в заказе (конкретный товар + количество).
-
-    Это связующая таблица между Order и Product (многие-ко-многим).
+    Позиция в заказе (связь между заказом и товаром).
+    Поля:
+    - id: уникальный идентификатор
+    - order_id: ссылка на заказ
+    - product_id: ссылка на товар
+    - quantity: количество
+    - price: цена на момент заказа
     """
     __tablename__ = "order_items"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    order_id: Mapped[int] = mapped_column(Integer, ForeignKey("orders.id"))
-    product_id: Mapped[int] = mapped_column(Integer, ForeignKey("products.id"))
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"))
+    product_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("products.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     quantity: Mapped[int] = mapped_column(Integer, default=1)
-    price_at_order: Mapped[float] = mapped_column(Float)
+    price: Mapped[float] = mapped_column(Float)
 
-    # Обратные связи
+    # Связь с заказом
     order: Mapped["Order"] = relationship(back_populates="items")
-    product: Mapped["Product"] = relationship(back_populates="order_items")
 
-    def __repr__(self) -> str:
-        return (
-            f"<OrderItem(order_id={self.order_id}, "
-            f"product_id={self.product_id}, "
-            f"qty={self.quantity})>"
-        )
+    # Связь с товаром
+    # lazy="selectin" - загружать товар автоматически
+    product: Mapped["Product"] = relationship(
+        back_populates="order_items",
+        lazy="selectin"
+    )

@@ -42,7 +42,7 @@
                             <td class="order-items-cell">  <!-- ← НОВАЯ ЯЧЕЙКА -->
                                 {% if order.items %}
                                     {% for item in order.items %}
-                                        {{ item.product.name }} × {{ item.quantity }}{% if not loop.last %}, {% endif %}
+                                        {{ item.product.name if item.product else "Товар удалён" }} × {{ item.quantity }}{% if not loop.last %}, {% endif %}
                                     {% endfor %}
                                 {% else %}
                                     —
