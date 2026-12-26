@@ -11,8 +11,9 @@
 - **Регистрация и авторизация** — создание аккаунта с валидацией телефона
 
 ### 🔧 Для администраторов
-- **Управление товарами** — добавление, редактирование, удаление выпечки
-- **Управление заказами** — просмотр и удаление заказов клиентов
+- **Управление товарами** — добавление, редактирование, удаление выпечки; флаг «В наличии»
+- **Управление заказами** — просмотр всех заказов клиентов, смена статусов, удаление
+- **REST API** — эндпоинт `/admin/api/orders` возвращает заказы в JSON (Pydantic-схемы)
 - **Разграничение ролей** — только админы имеют доступ к панели управления
 
 ### 🛡 Безопасность
@@ -20,6 +21,7 @@
 - **Хэширование паролей** через bcrypt
 - **Валидация данных** на сервере и клиенте
 - **Разграничение прав** — проверка роли `is_admin` при каждом запросе
+- **Каскадные правила** — `ON DELETE SET NULL` для товаров (история заказов сохраняется), `delete-orphan` для позиций заказа
 
 ---
 
@@ -27,46 +29,52 @@
 
 | Категория | Технологии |
 |-----------|-----------|
-| **Backend** | FastAPI, SQLAlchemy 2.0, Alembic |
-| **База данных** | PostgreSQL 16 |
+| **Backend** | FastAPI, SQLAlchemy 2.0 (`select()`, `Mapped`), Alembic |
+| **База данных** | PostgreSQL 16 (asyncpg) |
 | **Авторизация** | JWT (python-jose), bcrypt |
 | **Шаблоны** | Jinja2, HTML5, CSS3 |
 | **Контейнеризация** | Docker, Docker Compose |
-| **Миграции** | Alembic |
+| **Миграции** | Alembic (async-режим через `run_sync`) |
+| **API документация** | Swagger UI (`/docs`), OpenAPI JSON (`/openapi.json`) |
 | **Линтинг** | flake8 |
 
 ---
 
 ## 📁 Структура проекта
-```bash
+
+```
 bakery-backend/
 ├── app/
-│ ├── init.py
-│ ├── main.py # Точка входа, рoуты публичных страниц
-│ ├── database.py # Пoдключeниe к ΡοstgrеЅQL
-│ ├── models.py # ORM-модели (User, Product, Order, OrderItem)
-│ ├── security.py # ЈWΤ и хэширoваниe пapοлей
-│ └── routers/
-│ ├── init.py
-│ ├── auth.py # Peгиcтpaция и вход
-│ ├── orders.py # Оформление заказов, "Мои заказы"
-│ └── admin.py # Админ-панель (CRUD тοвapoв и заказοв)
-├── templates/ # Jinja2-шаблоны
-│ ├── index.html # Главная
-│ ├── menu.html # Меню
-│ ├── order.html # Оформление заказа
-│ ├── my_orders.html # Мои заказы
-│ ├── login.html # Вход
-│ ├── register.html # Регистрация
-│ └── admin/ # Шаблоны админки
-├── static/ # Статика (CSS, изображения, шрифты)
-├── alembic/ # Μигpaции базы дaнныx
-├── .︃env # Переменные окружения (не коммитится)
-├── .⁤gitignore
+│   ├── __init__.py
+│   ├── main.py              # Точка входа, регистрация роутеров
+│   ├── database.py           # Async engine + async_sessionmaker
+│   ├── models.py             # ORM-модели (User, Product, Order, OrderItem)
+│   ├── schemas.py            # Pydantic-схемы для REST API
+│   ├── security.py           # JWT, bcrypt, извлечение токена из cookie
+│   ├── templates.py          # Jinja2-шаблоны + фильтр msk
+│   └── routers/
+│       ├── __init__.py
+│       ├── auth.py           # Регистрация, вход, выход
+│       ├── orders.py         # Оформление заказов, «Мои заказы»
+│       └── admin.py          # Админ-панель (CRUD товаров и заказов)
+├── templates/                # Jinja2-шаблоны
+│   ├── index.html            # Главная (лендинг)
+│   ├── menu.html             # Каталог
+│   ├── order.html            # Оформление заказа
+│   ├── my_orders.html        # Мои заказы
+│   ├── login.html            # Вход
+│   ├── register.html         # Регистрация
+│   ├── success.html          # Страница успеха
+│   └── admin/                # Шаблоны админки
+├── static/                   # Статика (CSS, изображения, шрифты)
+├── alembic/                  # Миграции БД
+├── .env                      # Переменные окружения (не коммитится)
+├── .gitignore
 ├── .dockerignore
-├── Dockerfile # Образ приложения
-├── docker-compose.yml # Оркестрация: арр + db + рgаdmіn
-├── requirements.txt # Зависимости Python
+├── Dockerfile                # Образ приложения
+├── docker-compose.yml        # Оркестрация: app + db + pgAdmin
+├── requirements.txt          # Зависимости Python
+├── seed.sql                  # Начальное наполнение БД (9 товаров)
 └── README.md
 ```
 
@@ -89,7 +97,7 @@ cd bakery-backend
 ```bash
 Создай файл .env в кoрне пpoeктa:
 POSTGRES_USER=bakery_user
-POSTGRES_PASSWORD=bakery_password
+POSTGRES_PASSWORD=secret123
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5433
 POSTGRES_DB=bakery_db
@@ -128,41 +136,61 @@ alembic upgrade head
 # Запустить сервер разработки
 uvicorn app.main:app --reload
 ```
+### 5. Начальное наполнение БД
+```bash
+docker compose cp seed.sql db:/tmp/seed.sql
+docker compose exec db psql -U bakery_user -d bakery_db -f /tmp/seed.sql
+```
 
-## 🔐 Первый запуск
-
-После развёртывания нужно создать первого администратора:
-
-1. Открой http://localhost:8000/register и зарегистрируйся с логином `admin`
+### 6. Создание администратора
+1. Зарегистрируйся через сайт: http://localhost:8000/register (логин admin)
 2. Сделай его администратором:
    ```bash
    docker compose exec db psql -U bakery_user -d bakery_db -c "UPDATE users SET is_admin = true WHERE username = 'admin';"
    ```
+3. Войди через http://localhost:8000/login — попадёшь в админ-панель.
 
 ## 📡 API документация
 
 FastAPI автоматически генерирует интерактивную документацию:
 
 - **Swagger UI:** http://localhost:8000/docs
-- **ReDoc:** http://localhost:8000/redoc
 - **OpenAPI JSON:** http://localhost:8000/openapi.json
 
 ### Основные эндпоинты
 
 | Метод | Путь | Описание |
 |-------|------|----------|
-| GET | `/` | Главная страница |
+| GET | `/` | Главная страница (лендинг) |
 | GET | `/menu` | Меню товаров |
+| GET | `/about` | О нас |
+| GET | `/news` | Новости |
+| GET | `/contacts` | Контакты |
 | POST | `/register` | Регистрация |
 | POST | `/login` | Вход |
+| GET | `/logout` | Выход |
+| GET | `/order/{product_id}` | Страница оформления заказа |
+| POST | `/order/{product_id}` | Создание заказа |
+| GET | `/order/success` | Страница успеха |
 | GET | `/my-orders` | Мои заказы |
 | GET | `/admin/products` | Список товаров (админ) |
+| GET | `/admin/add-product` | Страница добавления товара |
 | POST | `/admin/add-product` | Добавить товар |
+| GET | `/admin/products/{id}/edit` | Страница редактирования товара |
 | POST | `/admin/products/{id}` | Обновить товар |
 | POST | `/admin/products/{id}/delete` | Удалить товар |
-| GET | `/admin/orders` | Список заказов |
+| GET | `/admin/orders` | Список заказов (админ) |
 | POST | `/admin/orders/{id}/status` | Сменить статус заказа |
 | POST | `/admin/orders/{id}/delete` | Удалить заказ |
+| GET | `/admin/api/orders` | **REST API:** список заказов в JSON |
+
+### Тестирование через Swagger
+
+Открой http://localhost:8000/docs
+Войди на сайте как админ
+Скопируй значение cookie access_token (F12 → Application → Cookies)
+В Swagger вставь токен в поле access_token (с префиксом Bearer или без)
+Execute — получишь HTML-страницу или JSON (для /admin/api/orders)
 
 ---
 
@@ -188,3 +216,21 @@ alembic upgrade head
 
 # Откатить последнюю миграцию
 alembic downgrade -1
+```
+
+### 🚀 Планы на будущее
+
+- [ ] Корзина вместо одиночных заказов
+- [ ] Онлайн-оплата (ЮKassa, CloudPayments)
+- [ ] Email/SMS-уведомления о статусе заказа
+- [ ] Тесты на pytest + httpx
+- [ ] CI/CD через GitHub Actions
+- [ ] Кэширование через Redis
+
+### 👨‍💻 Автор
+
+**Александр Аверин**  
+Студент курса OTUS «Python Developer. Basic»  
+Дипломный проект 2026
+
+- GitHub: [github.com/AleksandrASQA](https://github.com/AleksandrASQA)
